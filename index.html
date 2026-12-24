@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Juniper Hollow</title>
+<meta name="claude:search" content="A small browser village game. Walk around, visit family homes and your own house, chat, give gifts and build friendship hearts over several days. A cozy life sim drawn in a storybook tile style.">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#e8f1e4;--ink:#22352b;--card:#fff;--accent:#7a3e8e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#152019;--ink:#e6f0e8;--card:#223128;--accent:#d9a3ea}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#152019;--ink:#e6f0e8;--card:#223128;--accent:#d9a3ea}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Fredoka,system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:12px}
+h1{margin:0;color:var(--accent);font-size:1.8rem}
+canvas{width:100%;border-radius:12px;display:block;margin:8px 0}
+#say{background:var(--card);border:2px solid var(--accent);border-radius:12px;padding:10px;min-height:68px;margin-top:6px}
+button{font:inherit;background:var(--card);color:var(--ink);border:2px solid var(--accent);border-radius:10px;padding:9px 13px;margin:6px 4px 0 0;touch-action:manipulation}
+#paused:not([hidden]){display:grid;place-items:center;position:fixed;inset:0;background:#0009;z-index:5}
+button[aria-pressed="true"]{background:var(--accent);color:var(--card)}
+</style>
+</head>
+<body>
+<main>
+<h1>Juniper Hollow</h1>
+<div id="status"></div>
+<div style="position:relative"><canvas id="c" width="512" height="384" aria-label="Village map"></canvas><div id="clock" style="position:absolute;top:8px;left:8px;background:#000b;color:#7dff9b;font:600 18px ui-monospace,monospace;padding:3px 8px;border-radius:8px"></div></div>
+<div id="tug" hidden><div id="tugtext"></div><meter id="pull" min="0" max="100" style="width:100%;height:28px"></meter><button id="reel">🎣 Reel! (tap fast, or press R)</button></div>
+<div id="menu"></div>
+<div id="bag"></div>
+<div id="say" aria-live="polite">Welcome home! Walk into any front door to visit. Yours has the purple roof.</div>
+<div>
+<button data-d="-1,0" aria-label="Left">◀</button><button data-d="0,-1" aria-label="Up">▲</button><button data-d="0,1" aria-label="Down">▼</button><button data-d="1,0" aria-label="Right">▶</button>
+<button id="talk">Talk</button><button id="gift">Give gift</button><button id="sell">Sell</button><button id="sleep">Sleep</button><button id="pause">⏸ Pause</button><button id="restart">↺ Restart day</button>
+</div>
+<p>Keys: arrows to walk, T talk, G give, V sell, S sleep, 1–9 pick a gift.</p>
+<div id="friends"></div>
+<div id="paused" hidden><div style="background:var(--card);border-radius:12px;padding:20px 32px;text-align:center"><h1>Paused</h1><button id="resume">▶ Resume</button></div></div>
+</main>
+<script>
+// ===== MAKE IT YOURS: houses, families, favorites and lines =====
+// look = [hair, shirt, skin]
+const homes=[
+ {name:"The Bakers",hx:3,hy:3,roof:"#b5483d",people:[
+  {name:"Marigold",schedule:[{h:7,x:12,y:8,doing:"baking at the ovens"},{h:12,x:7,y:5,doing:"selling at the counter"},{h:16,bed:1,x:12,y:8,doing:"at her art desk"},{h:22,bed:1,sleep:1,x:4,y:4,doing:"asleep"}],look:["#c8632b","#f4f0e6","#e8b48c"],likes:"🫐",lines:["I run the bakery. Have you met my family?","Bram burned the rolls again. Don’t tell him I told you.","You’re practically family now."]},
+  {name:"Bram",with:"Marigold",role:"Marigold’s husband",look:["#3b2a20","#5b7db1","#c98f66"],likes:"🍄",lines:["I knead. Marigold critiques.","Tansy wants to be a baker. Or a pirate.","Sunday supper. Bring your appetite."]},
+  {name:"Tansy",role:"their daughter",kid:1,look:["#c8632b","#e8a13a","#e8b48c"],likes:"🌼",lines:["Are you the new neighbor?","Finn and I are building a raft!","You can know our secret password."]}]},
+ {name:"The Fishers",hx:24,hy:3,roof:"#3f6f8f",people:[
+  {name:"Otis",role:"Finn’s grandpa",look:["#d8d8d8","#4f6b4a","#b9805a"],likes:"🐚",lines:["Hm. You’re new. I fish.","That boy Finn talks enough for us both.","I saved you the good spot on the pond."]},
+  {name:"Finn",role:"Otis’s grandson",kid:1,look:["#2c1d14","#c2483f","#b9805a"],likes:"🫐",lines:["Grandpa says I scare the fish.","I found a frog this big!","You’re the best at keeping secrets."]}]},
+ {name:"The Beekeepers",hx:3,hy:16,roof:"#c99a2e",people:[
+  {name:"Clover",role:"Pip’s mom",look:["#5a3820","#7c9d5a","#f0c4a0"],likes:"🌼",lines:["Mind the hives, dear.","Pip named every single bee.","There’s always honey tea for you."]},
+  {name:"Pip",kid:1,look:["#e3c163","#8a5aa8","#f0c4a0"],likes:"🍄",lines:["Hi! Don’t mind the bees!","The bees remember you. That’s rare.","Help me name the new queen?"]}]},
+ {name:"Your house",hx:24,hy:16,roof:"#7a3e8e",mine:1,people:[]},
+ {name:"The Greenhouse",hx:14,hy:3,roof:"#3f8450",green:1,people:[
+  {name:"Claude",role:"the gardener",look:["#d97757","#6b8f5e","#e8c4a0"],likes:"🍓",lines:["Hello! I grow every crop we have here. Pick any that are ripe.","Picked crops are ready again after two nights.","Which crop should we add next? I’d love your idea."]}]}
+,{name:"The Store",hx:14,hy:10,roof:"#d06a2c",shop:1,people:[
+  {name:"Rosa",role:"the shopkeeper",look:["#2b2b2b","#d06a2c","#a86f4c"],likes:"🎃",lines:["Pick something from your bag, then press Sell.","Pumpkins fetch the best price, you know.","My favorite customer is here!"]}]}
+];
+const prices={"🥕":8,"🍅":10,"🌽":12,"🍓":15,"🎃":25,"🥔":8,"🍆":14,"🫐":12,"🌼":4,"🐚":6,"🍄":7};
+const crops=["🥕","🍅","🌽","🍓","🎃","🥔","🍆","🫐"];
+const plots=[[6,4],[8,4],[10,4],[12,4],[6,7],[8,7],[10,7],[12,7]];
+const things=["🫐","🌼","🐚","🍄"];
+// ================================================================
+const everyone=homes.flatMap(h=>h.people.map(p=>(p.home=h,p)));
+const KEY="juniper-hollow";
+let s={day:1,bag:[],pts:{},talked:{},gifted:{},planted:{},coins:0,rod:0,bait:0,min:360},room=null,bed=null,me={x:12,y:13},items=[],sel=0;
+const spots=[[4,5],[11,5],[8,8]];
+const $=id=>document.getElementById(id), say=t=>$("say").textContent=t;
+const g=$("c").getContext("2d"), T=32;
+const box=(c,x,y,w,h)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
+const dot=(c,x,y,r)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+const inHouse=(h,x,y)=>x>=h.hx&&x<h.hx+4&&y>=h.hy&&y<h.hy+3;
+const door=(h,x,y)=>x==h.hx+1&&y==h.hy+2;
+const pond=(x,y)=>x>=18&&x<=22&&y>=15&&y<=17;
+const furniture=()=>[[1,3],[1,4],[13,3],[14,3],[7,6],[8,6]];
+function blocked(x,y){
+ if(x<0||y<0||x>(room?15:31)||y>(room?11:23))return true;
+ if(!room)return pond(x,y)||homes.some(h=>inHouse(h,x,y)&&!door(h,x,y));
+ return y<3||(room.name=="The Bakers"&&x>=13&&x<=14&&y==8)||(room.green?plots:room.shop?[]:furniture()).some(f=>f[0]==x&&f[1]==y)||room.people.some((p,i)=>{const q=pos(p,i);return !q.bed&&q.x==x&&q.y==y});
+}
+const at=p=>p.schedule?p.schedule.filter(e=>e.h*60<=s.min).pop()||p.schedule[p.schedule.length-1]:null;
+const pos=(p,i)=>p.schedule?p.cur||(p.cur={...at(p)}):{x:spots[i][0],y:spots[i][1]};
+const asleep=p=>!!(at(p)?.sleep&&p.cur&&p.cur.bed&&p.cur.x==4&&p.cur.y==4);
+function nextStep(p,c,t){
+ const wall=(x,y)=>x<0||y<0||x>15||y>11||(c.bed?(x>=2&&x<=4&&y>=3&&y<=5)||(x==13&&y==8):y<3||(x>=13&&x<=14&&y==8)||furniture().some(f=>f[0]==x&&f[1]==y)||p.home.people.some((q,i)=>!q.schedule&&spots[i][0]==x&&spots[i][1]==y));
+ const seen=new Set([t.x+","+t.y]),queue=[[t.x,t.y]];
+ for(const [x,y] of queue)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy,k=nx+","+ny;
+  if(nx==c.x&&ny==c.y)return {x,y};
+  if(!seen.has(k)&&!wall(nx,ny)){seen.add(k);queue.push([nx,ny])}}
+ return {x:t.x,y:t.y};
+}
+setInterval(()=>{if(paused)return;everyone.filter(p=>p.schedule&&p.cur).forEach(p=>{const t=at(p),c=p.cur;
+  const goal=!!c.bed==!!t.bed?t:c.bed?{x:7,y:11}:{x:3,y:3};
+  if(c.x==goal.x&&c.y==goal.y){if(goal===t)return;p.cur=t.bed?{bed:1,x:7,y:11}:{x:3,y:3}}else Object.assign(c,nextStep(p,c,goal));
+  if(room===p.home)draw()})},300);
+const near=()=>room&&room.people.find((p,i)=>{const q=pos(p,i);return !!q.bed==!!bed&&(!bed||owners(bed).includes(p))&&Math.max(Math.abs(q.x-me.x),Math.abs(q.y-me.y))==1});
+const hearts=p=>Math.min(5,(s.pts[p.name]||0)/3|0);
+function scatter(){const was=room;room=null;items=[];while(items.length<8){const x=Math.random()*32|0,y=Math.random()*24|0;
+ if(!blocked(x,y)&&!homes.some(h=>inHouse(h,x,y))&&!(x==me.x&&y==me.y)&&!items.some(i=>i.x==x&&i.y==y))items.push({x,y,t:things[items.length%4]})}room=was}
+function person(x,y,[hair,shirt,skin],kid){
+ const cx=x*T+16,b=y*T+30,k=kid?.8:1;
+ g.fillStyle="#0003";g.beginPath();g.ellipse(cx,b,11,4,0,0,7);g.fill();
+ box("#35405a",cx-7*k,b-9*k,5*k,9*k);box("#35405a",cx+2*k,b-9*k,5*k,9*k);
+ box(shirt,cx-9*k,b-21*k,18*k,13*k);
+ dot(hair,cx,b-29*k,11*k);dot(skin,cx,b-26*k,8.5*k);box(hair,cx-9*k,b-37*k,18*k,7*k);
+ box("#222",cx-4*k,b-27*k,2,3);box("#222",cx+2*k,b-27*k,2,3);
+}
+function emoji(e,x,y,size=20){g.font=size+"px sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillText(e,x*T+16,y*T+18)}
+function tree(x,y){const X=x*T+16,Y=y*T;box("#6b4429",X-3,Y+18,6,14);dot("#2f6b3f",X,Y+13,13);dot("#3f8450",X-4,Y+9,8);dot("#c2483f",X+6,Y+14,2)}
+function outside(){
+ for(let y=0;y<24;y++)for(let x=0;x<32;x++){box((x+y)%2?"#86bd6c":"#8dc373",x*T,y*T,T,T);
+  if((x*7+y*11)%5==0){box("#6fa556",x*T+8,y*T+18,2,6);box("#6fa556",x*T+12,y*T+20,2,4)}
+  if((x*13+y*5)%17==0)dot("#fff6c9",x*T+22,y*T+9,2.5)}
+ for(const y of [6,13,19])box("#d8c08f",4*T,y*T,23*T,T);box("#d8c08f",12*T,6*T,T,14*T);
+ box("#d9c58f",18*T-5,15*T-5,5*T+10,3*T+10);box("#4d9ac4",18*T,15*T,5*T,3*T);
+ for(const [a,b] of [[20,16],[70,50],[116,28],[40,76]])box("#a9d8ec",18*T+a,15*T+b,18,3);
+ for(const [x,y] of [[0,0],[1,1],[9,1],[10,2],[21,1],[31,0],[30,8],[0,10],[1,11],[8,10],[21,9],[29,13],[31,14],[9,16],[17,21],[0,23],[10,22],[22,22],[31,23]])tree(x,y);
+ for(const h of homes){const X=h.hx*T,Y=h.hy*T;
+  if(h.green){box("#cdeef2",X+4,Y+36,120,60);g.fillStyle="#a9dde6";g.beginPath();g.moveTo(X,Y+38);g.lineTo(X+64,Y+2);g.lineTo(X+128,Y+38);g.fill();
+   for(const w of [4,32,92,120])box(h.roof,X+w,Y+36,4,60);box(h.roof,X,Y+36,128,4);box("#6b4429",X+36,Y+64,24,32);emoji("🌱",h.hx+2.4,h.hy+1,22);continue}
+  box("#0002",X+6,Y+90,4*T,10);box("#8c6a4a",X+96,Y+4,12,26);
+  box("#f3e2c2",X+4,Y+40,120,56);
+  g.fillStyle=h.roof;g.beginPath();g.moveTo(X-6,Y+46);g.lineTo(X+22,Y+6);g.lineTo(X+106,Y+6);g.lineTo(X+134,Y+46);g.fill();
+  for(const r of [18,30])box("#0002",X+14,Y+r,100,2);
+  box("#6b4429",X+36,Y+64,24,32);dot("#f2c84b",X+55,Y+81,2.5);
+  for(const w of [10,76,101]){box("#6b4429",X+w,Y+56,20,20);box("#ffe69a",X+w+2,Y+58,16,16);box("#6b4429",X+w+9,Y+58,2,16)}
+  if(h.name=="The Bakers")emoji("🍞",h.hx+1.5,h.hy,22);
+  if(h.shop){for(let k=0;k<8;k++)box(k%2?"#fff":"#d06a2c",X+4+k*15,Y+42,15,12);emoji("🪙",h.hx+1.5,h.hy,22)}}
+ items.forEach(i=>emoji(i.t,i.x,i.y));
+}
+const ripe=i=>s.planted[i]===undefined||s.day-s.planted[i]>=2;
+function glasshouse(){
+ for(let y=0;y<12;y++)for(let x=0;x<16;x++)box(y<3?((x%3)?"#cdeef2":"#3f8450"):((x+y)%2?"#b8b2a4":"#c2bcae"),x*T,y*T,T,T);
+ box("#3f8450",0,90,512,6);
+ plots.forEach(([x,y],i)=>{box("#8c5a34",x*T-3,y*T-3,T+6,T+6);box("#5a3820",x*T,y*T,T,T);emoji(ripe(i)?crops[i]:"🌱",x,y,ripe(i)?24:18)});
+ box("#6b4429",7*T,11*T+8,T,24);
+ room.people.forEach((p,i)=>person(...spots[i],p.look,p.kid));
+}
+function shop(){
+ for(let y=0;y<12;y++)for(let x=0;x<16;x++)box(y<3?"#f0d2a8":((x+y)%2?"#a9744a":"#b37e52"),x*T,y*T,T,T);
+ for(const y of [40,80])box("#6b4429",32,y,448,8);
+ Object.keys(prices).forEach((e,i)=>{emoji(e,1+i*1.25,.2);g.fillStyle="#3b2a20";g.fillText(prices[e],(1+i*1.25)*T+16,62)});
+ box("#8c5a34",2*T,6*T,5*T,20);emoji("🪙",5,5.7);
+ box("#6b4429",7*T,11*T+8,T,24);
+ room.people.forEach((p,i)=>person(...spots[i],p.look,p.kid));
+}
+const doorX=[3,7,12];
+const owners=p=>[p,...p.home.people.filter(q=>q.with==p.name)];
+const open=p=>owners(p).some(q=>hearts(q)>0);
+function bedroom(){
+ const c=bed.look[1];
+ for(let y=0;y<12;y++)for(let x=0;x<16;x++)box(y<3?"#e9d3ae":((x+y)%2?"#b98552":"#c2905c"),x*T,y*T,T,T);
+ box(c,0,90,512,6);box("#aee0f2",7*T,18,64,48);
+ box("#6b4429",2*T,3*T,3*T,3*T);box("#fff",2*T+8,3*T+6,80,24);box(c,2*T+6,4*T+4,84,56);
+ box(c,8*T,6*T,5*T,3*T);box("#fff4",8*T+8,6*T+8,5*T-16,3*T-16);
+ box("#8c5a34",12*T,3*T,2*T,30);emoji(bed.likes,12.5,2.7,24);
+ owners(bed).slice(1).forEach(q=>{box(q.look[1],3.5*T,4*T+4,42,56);box("#ccc",3.5*T,3*T+6,2,24);emoji(q.likes,6,1,30)});emoji(bed.likes,4,1,30);emoji(bed.kid?"🧸":"📚",10,7);
+ owners(bed).forEach(p=>{const q=p.schedule&&pos(p);if(!p.schedule)return;box("#8c5a34",13*T,8*T,T,30);emoji("🎨",13,8);if(!q.bed)return;person(q.x,q.y,p.look);if(asleep(p)){box(p.look[1],2*T+6,4*T+20,84,40);emoji("💤",4,3)}});
+ box("#6b4429",7*T,11*T+8,T,24);
+}
+function inside(){
+ if(bed)return bedroom();
+ rooms();
+ room.people.forEach((p,i)=>{if(p.with)return;const X=doorX[i]*T;box(p.look[1],X,66,T,30);box("#0003",X+4,70,T-8,26);dot("#f2c84b",X+24,83,2.5);if(!open(p))emoji("🔒",doorX[i],2,16)});
+}
+function rooms(){
+ if(room.shop)return shop();
+ if(room.green)return glasshouse();
+ for(let y=0;y<12;y++)for(let x=0;x<16;x++){box(y<3?"#e9d3ae":(x+y*2)%4<2?"#b98552":"#c2905c",x*T,y*T,T,T);if(y>2)box("#0001",x*T,y*T+30,T,2)}
+ box(room.roof,0,82,512,14);
+ for(const w of [4,10]){box("#6b4429",w*T,16,64,48);box("#aee0f2",w*T+4,20,56,40);box("#6b4429",w*T+30,20,4,40)}
+ box(room.roof,4*T,6.5*T,8*T,3*T);box("#fff3",4*T+8,6.5*T+8,8*T-16,3*T-16);
+ box("#6b4429",T,3*T,T,2*T);box("#fff",T+3,3*T+4,26,14);box(room.roof,T+3,3*T+20,26,40);
+ box("#8c5a34",13*T,3*T-20,2*T,50);box("#8c5a34",7*T,6*T,2*T,24);
+ const d={"The Bakers":["🍞","🥧"],"The Fishers":["🎣","🐟"],"The Beekeepers":["🍯","🐝"],"Your house":["🪴","📚"]}[room.name];
+ emoji(d[0],13,2.5);emoji(d[1],14,2.5);emoji(d[0],7,5.8);
+ if(room.mine){emoji("🐈",11,8);everyone.filter(p=>hearts(p)>=3).forEach((p,i)=>emoji("🖼️",1+i*2,1,24))}
+ box("#6b4429",7*T,11*T+8,T,24);
+ if(room.name=="The Bakers"){box("#555",13*T,8*T-8,2*T,40);box("#222",13*T+8,8*T,48,22);emoji("🔥",13.5,7.9)}
+ room.people.forEach((p,i)=>{const q=pos(p,i);if(!q.bed)person(q.x,q.y,p.look,p.kid)});
+}
+function draw(){
+ g.save();
+ if(!room)g.translate(-Math.max(0,Math.min(16,me.x-8))*T,-Math.max(0,Math.min(12,me.y-6))*T);
+ room?inside():outside();person(me.x,me.y,["#4a2c5e","#2e9c8f","#d9a074"],1);
+ g.restore();
+ if(!room){box("#0008",406,6,100,76);homes.forEach(h=>box(h.roof,408+h.hx*3,8+h.hy*3,12,9));dot("#fff",408+me.x*3,8+me.y*3,3)}
+ $("status").textContent="Day "+s.day+"  |  Coins: "+s.coins+(s.rod?"  |  🎣 Bait: "+s.bait:"")+"  |  "+(room?room.name:"Outside");
+ sel=Math.max(0,Math.min(sel,s.bag.length-1));
+ $("bag").textContent=s.bag.length?"Gift to give: ":"Your bag is empty.";
+ s.bag.forEach((t,i)=>{const b=document.createElement("button");b.textContent=t;b.setAttribute("aria-pressed",i==sel);b.onclick=()=>{sel=i;draw()};$("bag").append(b)});
+ $("friends").textContent="";
+ $("menu").textContent="";
+ if(room&&room.name=="The Fishers")[[s.rod?"🎣 Rod owned":"Buy 🎣 rod (30 coins)","rod",30],["Buy 🪱 bait (5 coins)","bait",5]].forEach(([label,k,cost])=>{const b=document.createElement("button");b.textContent=label;b.disabled=k=="rod"&&!!s.rod;
+  b.onclick=()=>{if(s.coins<cost)return say("Not enough coins yet. Sell some crops at the store!");s.coins-=cost;s[k]++;say(k=="rod"?"You got a fishing rod! Get some bait, then walk into the pond.":"One bait added. Walk into the pond to fish.");draw()};$("menu").append(b)});
+ if(room&&room.name=="The Bakers")Object.keys(food).forEach(t=>{const b=document.createElement("button");b.textContent="Buy "+t+" ("+food[t]+" coins)";b.onclick=()=>buy(t);$("menu").append(b)});
+ for(const h of homes.filter(h=>!h.mine)){const d=document.createElement("p");d.textContent=h.name+": "+h.people.map(p=>p.name+" "+"♥".repeat(hearts(p))+"♡".repeat(5-hearts(p))).join("  ");$("friends").append(d)}
+ try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}
+}
+function move(dx,dy){if(hook)return;const x=me.x+dx,y=me.y+dy;
+ if(bed){if(x==7&&y==11){me={x:doorX[room.people.indexOf(bed)],y:3};bed=null;say("Back downstairs.")}else if(x>=0&&x<16&&y>=3&&y<12&&!(x>=2&&x<=4&&y<=5)&&!(x==13&&y==8))me={x,y};return draw()}
+ if(room&&y==2){const p=room.people[doorX.indexOf(x)];if(p&&!p.with){const who=owners(p).map(q=>q.name).join(" or ");if(!open(p))return say("Locked. Get 1 heart with "+who+" to see this bedroom.");bed=p;me={x:7,y:10};say("This is "+owners(p).map(q=>q.name).join(" and ")+"’s bedroom. Walk to the mat to leave.");return draw()}}
+ if(room&&x==7&&y==11){me={x:room.hx+1,y:room.hy+3};room=null;say("Back outside.");return draw()}
+ if(room&&room.green){const i=plots.findIndex(p=>p[0]==x&&p[1]==y);if(i>=0){if(ripe(i)){s.bag.push(crops[i]);s.planted[i]=s.day;say("You picked "+crops[i]+" Claude replants the bed.")}else say("Still growing. Sleep and check again.");return draw()}}
+ if(!room&&pond(x,y)){if(!s.rod||!s.bait)return say("To fish, you need a rod and bait from the Fishers’ house.");
+  s.bait--;cast();return draw()}
+ if(blocked(x,y))return;me={x,y};
+ if(!room){const h=homes.find(h=>door(h,x,y));
+  if(h){room=h;me={x:7,y:10};say(h.name=="The Bakers"?"Welcome to the bakery! Buy something fresh with the buttons under the map.":h.shop?"Welcome to the store! Tap an item in your bag, then press Sell.":h.green?"Welcome to the greenhouse! Walk into a ripe crop to pick it.":h.mine?"Home sweet home. Sleep here to start a new day. Friends with 3 hearts get a picture on your wall.":h.name+" are home. Walk to the mat to leave.")}
+  else{const i=items.findIndex(i=>i.x==x&&i.y==y);if(i>=0){const t=items.splice(i,1)[0].t;s.bag.push(t);say("You picked up "+t)}}}
+ draw()}
+const intro=p=>p.name+(p.role?" ("+p.role+")":"")+(at(p)?", "+at(p).doing:"");
+function talk(){const p=near();if(!p)return say("Stand next to someone inside their home first.");if(asleep(p))return say("Zzz... "+p.name+" is fast asleep.");
+ const h=hearts(p);say(intro(p)+": "+p.lines[h>=4?2:h>=2?1:0]);
+ if(!s.talked[p.name]){s.talked[p.name]=1;s.pts[p.name]=(s.pts[p.name]||0)+1}draw()}
+function gift(){const p=near();if(!p)return say("Stand next to someone first.");if(asleep(p))return say("Zzz... "+p.name+" is fast asleep.");
+ if(s.gifted[p.name])return say(p.name+" already got a gift today.");
+ if(!s.bag.length)return say("Your bag is empty. Go find something outside!");
+ const t=s.bag.splice(sel,1)[0],loved=t==p.likes;s.gifted[p.name]=1;s.pts[p.name]=(s.pts[p.name]||0)+(loved?4:2);
+ if(loved)p.home.people.filter(q=>q!=p).forEach(q=>s.pts[q.name]=(s.pts[q.name]||0)+1);
+ say(p.name+(loved?": "+t+"! My favorite! (The whole family heard about it.)":": A "+t+"? Thank you."));draw()}
+function sell(){if(!room||!room.shop)return say("Go to the store (orange roof) to sell.");
+ if(!s.bag.length)return say("Your bag is empty. Nothing to sell yet.");
+ const t=s.bag.splice(sel,1)[0];const v=prices[t]||fish[t]||Math.floor(food[t]/2);s.coins+=v;say("Sold "+t+" for "+v+" coins.");draw()}
+const fish={"🐟":10,"🐠":20,"🐡":45};
+let hook=null;
+function cast(){const n=Math.random(),k=n<.55?0:n<.85?1:2;
+ hook={f:Object.keys(fish)[k],str:[14,20,26][k],p:50,t:0};
+ $("tug").hidden=false;$("pull").value=50;$("tugtext").textContent=["A little nibble...","A strong tug!","Whoa, a BIG one!"][k]+" Fill the bar to land it.";
+ say("Fish on! Keep reeling!");
+ hook.timer=setInterval(()=>{if(paused)return;hook.t+=.1;hook.p-=hook.str*(1+.5*Math.sin(hook.t*4))*.1;check()},100)}
+function reel(){if(hook){hook.p+=6;check()}}
+function check(){$("pull").value=hook.p;if(hook.p>0&&hook.p<100)return;
+ const won=hook.p>=100,f=hook.f;clearInterval(hook.timer);hook=null;$("tug").hidden=true;
+ if(won){s.bag.push(f);say("You landed "+f+"! Worth "+fish[f]+" coins.")}else say("It got away! Try again.");draw()}
+$("reel").onclick=reel;
+const food={"🍞":10,"🧁":15,"🥧":25};
+function buy(t){if(s.coins<food[t])return say("Not enough coins yet. Sell some crops at the store!");
+ s.coins-=food[t];s.bag.push(t);sel=s.bag.length-1;say("You bought "+t+". Fresh from the oven! It makes a nice gift.");draw()}
+function sleep(){if(!room||!room.mine)return say("Go to your own house (purple roof) to sleep.");
+ s.day++;s.min=360;everyone.forEach(p=>p.cur=null);tick();s.talked={};s.gifted={};scatter();say("Good morning! It’s day "+s.day+". New things have appeared outside.");draw()}
+document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>move(...b.dataset.d.split(",").map(Number)));
+Object.entries({talk,gift,sell,sleep}).forEach(([id,f])=>$(id).onclick=f);
+let paused=false;
+function pause(on){paused=on;document.getElementById("paused").hidden=!on;if(on)document.getElementById("resume").focus();else document.activeElement.blur()}
+document.getElementById("pause").onclick=()=>pause(true);
+document.getElementById("restart").onclick=()=>{if(hook)return;s.min=360;everyone.forEach(p=>p.cur=null);room=null;bed=null;me={x:25,y:19};tick();say("It’s 6 AM again. Same day, fresh start.");draw()};
+document.getElementById("resume").onclick=()=>pause(false);
+addEventListener("keydown",e=>{if(e.key.toLowerCase()=="p"){if(!e.repeat)pause(!paused);return}if(paused)return;if(e.key.toLowerCase()=="r"){if(!e.repeat)reel();return}const m={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+ if(m){e.preventDefault();move(...m)}else if(+e.key>=1&&+e.key<=s.bag.length){sel=e.key-1;draw()}else({t:talk,g:gift,v:sell,s:sleep})[e.key.toLowerCase()]?.()});
+try{const o=JSON.parse(localStorage.getItem(KEY));if(o)for(const k in s)if(o[k]!==undefined)s[k]=o[k]}catch(e){}
+scatter();draw();
+function tick(){const h=s.min/60|0,m=s.min%60;$("clock").textContent=(h%12||12)+":"+String(m).padStart(2,"0")+(h<12?" AM":" PM")}
+tick();
+setInterval(()=>{if(paused)return;s.min=(s.min+1)%1440;tick();if(s.min%60==0)draw();try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}},1000);
+</script>
+</body>
+</html>
