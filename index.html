@@ -43,7 +43,7 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--card)}
 // look = [hair, shirt, skin]
 const homes=[
  {name:"The Bakers",hx:3,hy:3,roof:"#b5483d",people:[
-  {name:"Marigold",schedule:[{h:7,x:12,y:8,doing:"baking at the ovens"},{h:12,x:7,y:5,doing:"selling at the counter"},{h:16,bed:1,x:12,y:8,doing:"at her art desk"},{h:22,bed:1,sleep:1,x:4,y:4,doing:"asleep"}],look:["#c8632b","#f4f0e6","#e8b48c"],likes:"🫐",lines:["I run the bakery. Have you met my family?","Bram burned the rolls again. Don’t tell him I told you.","You’re practically family now."]},
+  {name:"Marigold",look:["#c8632b","#f4f0e6","#e8b48c"],likes:"🫐",lines:["I run the bakery. Have you met my family?","Bram burned the rolls again. Don’t tell him I told you.","You’re practically family now."]},
   {name:"Bram",with:"Marigold",role:"Marigold’s husband",look:["#3b2a20","#5b7db1","#c98f66"],likes:"🍄",lines:["I knead. Marigold critiques.","Tansy wants to be a baker. Or a pirate.","Sunday supper. Bring your appetite."]},
   {name:"Tansy",role:"their daughter",kid:1,look:["#c8632b","#e8a13a","#e8b48c"],likes:"🌼",lines:["Are you the new neighbor?","Finn and I are building a raft!","You can know our secret password."]}]},
  {name:"The Fishers",hx:24,hy:3,roof:"#3f6f8f",people:[
@@ -78,24 +78,67 @@ const furniture=()=>[[1,3],[1,4],[13,3],[14,3],[7,6],[8,6]];
 function blocked(x,y){
  if(x<0||y<0||x>(room?15:31)||y>(room?11:23))return true;
  if(!room)return pond(x,y)||homes.some(h=>inHouse(h,x,y)&&!door(h,x,y));
- return y<3||(room.name=="The Bakers"&&x>=13&&x<=14&&y==8)||(room.green?plots:room.shop?[]:furniture()).some(f=>f[0]==x&&f[1]==y)||room.people.some((p,i)=>{const q=pos(p,i);return !q.bed&&q.x==x&&q.y==y});
+ return y<3||(room.name=="The Bakers"&&x>=13&&x<=14&&y==8)||(room.green?plots:room.shop?[2,3,4,5,6].map(i=>[i,6]):furniture()).some(f=>f[0]==x&&f[1]==y);
 }
-const at=p=>p.schedule?p.schedule.filter(e=>e.h*60<=s.min).pop()||p.schedule[p.schedule.length-1]:null;
-const pos=(p,i)=>p.schedule?p.cur||(p.cur={...at(p)}):{x:spots[i][0],y:spots[i][1]};
-const asleep=p=>!!(at(p)?.sleep&&p.cur&&p.cur.bed&&p.cur.x==4&&p.cur.y==4);
-function nextStep(p,c,t){
- const wall=(x,y)=>x<0||y<0||x>15||y>11||(c.bed?(x>=2&&x<=4&&y>=3&&y<=5)||(x==13&&y==8):y<3||(x>=13&&x<=14&&y==8)||furniture().some(f=>f[0]==x&&f[1]==y)||p.home.people.some((q,i)=>!q.schedule&&spots[i][0]==x&&spots[i][1]==y));
- const seen=new Set([t.x+","+t.y]),queue=[[t.x,t.y]];
- for(const [x,y] of queue)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy,k=nx+","+ny;
+// ===== DAILY SCHEDULES: [hour (0-23), place, x, y, what they are doing, icon] =====
+// A place is "out", a building, or "building/whose bedroom"
+const B="The Bakers",F="The Fishers",H="The Beekeepers",M=B+"/Marigold";
+const bedtime=(h,k,y=4)=>[h,k,4,y,"asleep","\ud83d\udca4"];
+const plans={
+ Marigold:[[7,B,12,8,"baking at the ovens","🥖"],[12,B,7,5,"selling at the counter","🍞"],[16,M,12,8,"at her art desk","🎨"],bedtime(22,M)],
+ Bram:[[7,B,7,5,"behind the counter","🍞"],[12,B,12,8,"kneading dough","🥣"],[14,"out",23,10,"shooting hoops","🏀"],bedtime(22,M,5)],
+ Tansy:[[8,"out",6,9,"playing in the park","🌷"],[12,"out",19,14,"looking at the water","👀"],[18,B+"/Tansy",8,7,"playing with dolls","🪆"],bedtime(21,B+"/Tansy")],
+ Otis:[[7,F,7,5,"behind the counter","🪱"],[15,"out",20,14,"fishing","🎣"],[20,F,8,8,"reading","📖"],bedtime(22,F+"/Otis")],
+ Finn:[[7,"out",17,16,"repairing boats","🔨"],[12,"out",21,14,"standing over the water","🌊"],[19,"out",6,6,"hanging out by the bakery","🥐"],bedtime(21,F+"/Finn")],
+ Clover:[[7,"out",8,18,"keeping bees","🐝"],[14,"out",25,9,"shooting hoops","🏀"],[19,H+"/Pip",8,7,"visiting Pip’s room","💬"],bedtime(22,H+"/Clover")],
+ Pip:[[8,"out",7,10,"playing in the park","🌷"],[14,"out",22,12,"watching basketball","👀"],[19,H+"/Pip",7,8,"in the bedroom","🧸"],bedtime(21,H+"/Pip")],
+ Rosa:[[7,"The Store",4,5,"behind the counter","🪙"],bedtime(22,"The Store/Rosa")],
+ Claude:[[7,"The Greenhouse",7,5,"watering plants","💧"],[14,"out",24,10,"playing basketball","🏀"],[19,"out",17,13,"standing by the store","👋"],bedtime(22,"The Greenhouse/Claude")]
+};
+const at=p=>{const e=plans[p.name].filter(e=>e[0]*60<=s.min).pop()||plans[p.name].at(-1);return {k:e[1],x:e[2],y:e[3],doing:e[4],icon:e[5]}};
+const pos=p=>p.cur||(p.cur=at(p));
+const same=(a,b)=>a.k==b.k&&a.x==b.x&&a.y==b.y;
+const asleep=p=>at(p).doing=="asleep"&&same(pos(p),at(p));
+const here=()=>room?room.name+(bed?"/"+bed.name:""):"out";
+const homeNamed=n=>homes.find(h=>h.name==n);
+const doorOf=(h,who)=>doorX[h.people.findIndex(p=>p.name==who)];
+function wall(k,x,y){
+ const [n,who]=k.split("/");
+ if(k=="out")return x<0||y<0||x>31||y>23||pond(x,y)||homes.some(h=>inHouse(h,x,y)&&!door(h,x,y));
+ if(x<0||y<0||x>15||y>11)return true;
+ if(who)return (x>=2&&x<=4&&y>=3&&y<=5)||(who=="Marigold"&&x==13&&y==8);
+ const h=homeNamed(n);
+ return y<3||(n==B&&x>=13&&x<=14&&y==8)||(h.green?plots:h.shop?[2,3,4,5,6].map(i=>[i,6]):furniture()).some(f=>f[0]==x&&f[1]==y);
+}
+// where to walk next, and where that spot leads
+function leg(c,t){
+ if(c.k==t.k)return [t];
+ const [n,who]=c.k.split("/");
+ if(who)return [{x:7,y:11},{k:n,x:doorOf(homeNamed(n),who),y:3}];
+ if(c.k=="out"){const h=homeNamed(t.k.split("/")[0]);return [{x:h.hx+1,y:h.hy+2},{k:h.name,x:7,y:10}]}
+ const h=homeNamed(n),[tn,tw]=t.k.split("/");
+ if(tn==n)return [{x:doorOf(h,tw),y:3},{k:t.k,x:7,y:11}];
+ return [{x:7,y:11},{k:"out",x:h.hx+1,y:h.hy+3}];
+}
+function nextStep(c,g){
+ const seen=new Set([g.x+","+g.y]),queue=[[g.x,g.y]];
+ for(const [x,y] of queue)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy,key=nx+","+ny;
   if(nx==c.x&&ny==c.y)return {x,y};
-  if(!seen.has(k)&&!wall(nx,ny)){seen.add(k);queue.push([nx,ny])}}
- return {x:t.x,y:t.y};
+  if(!seen.has(key)&&!wall(c.k,nx,ny)){seen.add(key);queue.push([nx,ny])}}
+ return {x:g.x,y:g.y};
 }
-setInterval(()=>{if(paused)return;everyone.filter(p=>p.schedule&&p.cur).forEach(p=>{const t=at(p),c=p.cur;
-  const goal=!!c.bed==!!t.bed?t:c.bed?{x:7,y:11}:{x:3,y:3};
-  if(c.x==goal.x&&c.y==goal.y){if(goal===t)return;p.cur=t.bed?{bed:1,x:7,y:11}:{x:3,y:3}}else Object.assign(c,nextStep(p,c,goal));
-  if(room===p.home)draw()})},300);
-const near=()=>room&&room.people.find((p,i)=>{const q=pos(p,i);return !!q.bed==!!bed&&(!bed||owners(bed).includes(p))&&Math.max(Math.abs(q.x-me.x),Math.abs(q.y-me.y))==1});
+setInterval(()=>{if(paused)return;let seen=false;
+ everyone.forEach(p=>{const c=pos(p),t=at(p),[g,then]=leg(c,t);
+  if(same(c,t))return;
+  const was=c.k;
+  if(c.x==g.x&&c.y==g.y&&then)p.cur={...then};else Object.assign(c,nextStep(c,g));
+  if(was==here()||p.cur.k==here())seen=true});
+ if(seen)draw()},300);
+function people(){everyone.forEach(p=>{const c=pos(p);if(c.k!=here())return;
+ person(c.x,c.y,p.look,p.kid);
+ if(asleep(p))box(p.look[1],c.x*T,c.y*T+18,32,16);
+ if(same(c,at(p)))emoji(at(p).icon,c.x,c.y-1.3,15)})}
+const near=()=>everyone.find(p=>{const c=pos(p);return c.k==here()&&Math.max(Math.abs(c.x-me.x),Math.abs(c.y-me.y))<=1});
 const hearts=p=>Math.min(5,(s.pts[p.name]||0)/3|0);
 function scatter(){const was=room;room=null;items=[];while(items.length<8){const x=Math.random()*32|0,y=Math.random()*24|0;
  if(!blocked(x,y)&&!homes.some(h=>inHouse(h,x,y))&&!(x==me.x&&y==me.y)&&!items.some(i=>i.x==x&&i.y==y))items.push({x,y,t:things[items.length%4]})}room=was}
@@ -128,7 +171,14 @@ function outside(){
   for(const w of [10,76,101]){box("#6b4429",X+w,Y+56,20,20);box("#ffe69a",X+w+2,Y+58,16,16);box("#6b4429",X+w+9,Y+58,2,16)}
   if(h.name=="The Bakers")emoji("🍞",h.hx+1.5,h.hy,22);
   if(h.shop){for(let k=0;k<8;k++)box(k%2?"#fff":"#d06a2c",X+4+k*15,Y+42,15,12);emoji("🪙",h.hx+1.5,h.hy,22)}}
- items.forEach(i=>emoji(i.t,i.x,i.y));
+ // park
+ box("#a6d67f",4*T,8*T,7*T,4*T);box("#8c5a34",9*T,9*T,40,10);
+ for(const [x,y] of [[4,8],[10,8],[4,11],[10,11],[8,8]])emoji("🌷",x,y);
+ // basketball court
+ box("#d98a4b",21*T,8*T,7*T,4*T);g.strokeStyle="#fff";g.lineWidth=3;g.strokeRect(21*T+4,8*T+4,7*T-8,4*T-8);
+ g.beginPath();g.arc(24.5*T,10*T,30,0,7);g.stroke();box("#555",27*T+8,8*T+20,5,50);emoji("🏀",27,8.3,22);
+ emoji("🛶",16,16,30);emoji("📦",9,17,26);emoji("📦",10,17,26);
+ items.forEach(i=>emoji(i.t,i.x,i.y));people();
 }
 const ripe=i=>s.planted[i]===undefined||s.day-s.planted[i]>=2;
 function glasshouse(){
@@ -136,7 +186,7 @@ function glasshouse(){
  box("#3f8450",0,90,512,6);
  plots.forEach(([x,y],i)=>{box("#8c5a34",x*T-3,y*T-3,T+6,T+6);box("#5a3820",x*T,y*T,T,T);emoji(ripe(i)?crops[i]:"🌱",x,y,ripe(i)?24:18)});
  box("#6b4429",7*T,11*T+8,T,24);
- room.people.forEach((p,i)=>person(...spots[i],p.look,p.kid));
+ people();
 }
 function shop(){
  for(let y=0;y<12;y++)for(let x=0;x<16;x++)box(y<3?"#f0d2a8":((x+y)%2?"#a9744a":"#b37e52"),x*T,y*T,T,T);
@@ -144,7 +194,7 @@ function shop(){
  Object.keys(prices).forEach((e,i)=>{emoji(e,1+i*1.25,.2);g.fillStyle="#3b2a20";g.fillText(prices[e],(1+i*1.25)*T+16,62)});
  box("#8c5a34",2*T,6*T,5*T,20);emoji("🪙",5,5.7);
  box("#6b4429",7*T,11*T+8,T,24);
- room.people.forEach((p,i)=>person(...spots[i],p.look,p.kid));
+ people();
 }
 const doorX=[3,7,12];
 const owners=p=>[p,...p.home.people.filter(q=>q.with==p.name)];
@@ -157,7 +207,8 @@ function bedroom(){
  box(c,8*T,6*T,5*T,3*T);box("#fff4",8*T+8,6*T+8,5*T-16,3*T-16);
  box("#8c5a34",12*T,3*T,2*T,30);emoji(bed.likes,12.5,2.7,24);
  owners(bed).slice(1).forEach(q=>{box(q.look[1],3.5*T,4*T+4,42,56);box("#ccc",3.5*T,3*T+6,2,24);emoji(q.likes,6,1,30)});emoji(bed.likes,4,1,30);emoji(bed.kid?"🧸":"📚",10,7);
- owners(bed).forEach(p=>{const q=p.schedule&&pos(p);if(!p.schedule)return;box("#8c5a34",13*T,8*T,T,30);emoji("🎨",13,8);if(!q.bed)return;person(q.x,q.y,p.look);if(asleep(p)){box(p.look[1],2*T+6,4*T+20,84,40);emoji("💤",4,3)}});
+ if(bed.name=="Marigold"){box("#8c5a34",13*T,8*T,T,30);emoji("🎨",13,8)}
+ people();
  box("#6b4429",7*T,11*T+8,T,24);
 }
 function inside(){
@@ -179,7 +230,7 @@ function rooms(){
  if(room.mine){emoji("🐈",11,8);everyone.filter(p=>hearts(p)>=3).forEach((p,i)=>emoji("🖼️",1+i*2,1,24))}
  box("#6b4429",7*T,11*T+8,T,24);
  if(room.name=="The Bakers"){box("#555",13*T,8*T-8,2*T,40);box("#222",13*T+8,8*T,48,22);emoji("🔥",13.5,7.9)}
- room.people.forEach((p,i)=>{const q=pos(p,i);if(!q.bed)person(q.x,q.y,p.look,p.kid)});
+ people();
 }
 function draw(){
  g.save();
@@ -212,7 +263,7 @@ function move(dx,dy){if(hook)return;const x=me.x+dx,y=me.y+dy;
   else{const i=items.findIndex(i=>i.x==x&&i.y==y);if(i>=0){const t=items.splice(i,1)[0].t;s.bag.push(t);say("You picked up "+t)}}}
  draw()}
 const intro=p=>p.name+(p.role?" ("+p.role+")":"")+(at(p)?", "+at(p).doing:"");
-function talk(){const p=near();if(!p)return say("Stand next to someone inside their home first.");if(asleep(p))return say("Zzz... "+p.name+" is fast asleep.");
+function talk(){const p=near();if(!p)return say("Stand next to someone first.");if(asleep(p))return say("Zzz... "+p.name+" is fast asleep.");
  const h=hearts(p);say(intro(p)+": "+p.lines[h>=4?2:h>=2?1:0]);
  if(!s.talked[p.name]){s.talked[p.name]=1;s.pts[p.name]=(s.pts[p.name]||0)+1}draw()}
 function gift(){const p=near();if(!p)return say("Stand next to someone first.");if(asleep(p))return say("Zzz... "+p.name+" is fast asleep.");
