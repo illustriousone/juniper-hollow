@@ -14,7 +14,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Fredoka,system-ui,sans-serif}
 main{max-width:640px;margin:auto;padding:12px}
 h1{margin:0;color:var(--accent);font-size:1.8rem}
-canvas{width:100%;border-radius:12px;display:block;margin:8px 0}
+canvas{image-rendering:pixelated;width:100%;border-radius:12px;display:block;margin:8px 0}
 #say{background:var(--card);border:2px solid var(--accent);border-radius:12px;padding:10px;min-height:68px;margin-top:6px}
 button{font:inherit;background:var(--card);color:var(--ink);border:2px solid var(--accent);border-radius:10px;padding:9px 13px;margin:6px 4px 0 0;touch-action:manipulation}
 #paused:not([hidden]){display:grid;place-items:center;position:fixed;inset:0;background:#0009;z-index:5}
@@ -32,29 +32,54 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--card)}
 <div id="say" aria-live="polite">Welcome home! Walk into any front door to visit. Yours has the purple roof.</div>
 <div>
 <button data-d="-1,0" aria-label="Left">◀</button><button data-d="0,-1" aria-label="Up">▲</button><button data-d="0,1" aria-label="Down">▼</button><button data-d="1,0" aria-label="Right">▶</button>
-<button id="talk">Talk</button><button id="gift">Give gift</button><button id="sell">Sell</button><button id="sleep">Sleep</button><button id="pause">⏸ Pause</button><button id="restart">↺ Restart day</button>
+<button id="talk">Talk</button><button id="gift">Give gift</button><button id="sell">Sell</button><button id="sleep">Sleep</button><button id="pause">⏸ Pause</button><button id="fast" aria-pressed="false">⏩ Fast forward</button><button id="restart">↺ Restart day</button>
 </div>
-<p>Keys: arrows to walk, T talk, G give, V sell, S sleep, 1–9 pick a gift.</p>
+<p>Keys: arrows to walk, T talk, G give, V sell, S sleep, F fast forward, 1–9 pick a gift.</p>
 <div id="friends"></div>
 <div id="paused" hidden><div style="background:var(--card);border-radius:12px;padding:20px 32px;text-align:center"><h1>Paused</h1><button id="resume">▶ Resume</button></div></div>
 </main>
 <script>
 // ===== MAKE IT YOURS: houses, families, favorites and lines =====
 // look = [hair, shirt, skin]
+// ===== MARIGOLD'S WALK SHEET: 32x64 frames; rows down, up, left, right =====
+const sheet=new Image();sheet.src="assets/characters/marigold-walk-sheet.png";
+// baking: four 48x64 frames; FEET is where her feet are in each one
+const bakeSheet=new Image();bakeSheet.src="assets/characters/marigold-bake-sheet.png";
+const FEET=[16, 15, 16, 16];
+// painting: same 48x64 layout as baking
+const paintSheet=new Image();paintSheet.src="assets/characters/marigold-paint-sheet.png";
+// what she is doing -> which sheet, where her feet are in each frame, ms per frame
+const kneadSheet=new Image();kneadSheet.src="assets/characters/bram-knead-sheet.png";
+const ACTIONS={"kneading dough":{sheet:kneadSheet,w:32,feet:[16,20,18,20],ms:400},"baking at the ovens":{sheet:bakeSheet,w:48,feet:FEET,ms:500},"at her art desk":{sheet:paintSheet,w:48,feet:[16,16,16,16],ms:600}};
+const easel=new Image();easel.src="assets/objects/marigold-easel.png";
+const bramSheet=new Image();bramSheet.src="assets/characters/bram-walk-sheet.png";
+const ROW={down:0,up:1,left:2,right:3},NUDGE={left:5,right:-5};
+const walks=new Map(); // one walking state for each character with a sheet
+function walkFrame(c,look){
+ if(!walks.has(look))walks.set(look,{k:null,x:0,y:0,fx:0,fy:0,t:-1e9,start:0,dir:"down"});
+ const walk=walks.get(look),now=performance.now();
+ if(c.k!=walk.k||c.x!=walk.x||c.y!=walk.y){
+  const dx=c.x-walk.x,dy=c.y-walk.y,step=c.k==walk.k&&Math.abs(dx)+Math.abs(dy)==1;
+  if(step){if(now-walk.t>360)walk.start=now;walk.fx=walk.x;walk.fy=walk.y;walk.t=now;walk.dir=dx>0?"right":dx<0?"left":dy>0?"down":"up"}
+  else{walk.t=-1e9;walk.dir="down"}
+  walk.k=c.k;walk.x=c.x;walk.y=c.y}
+ const u=Math.min(1,(now-walk.t)/300),moving=now-walk.t<330;
+ return {x:u<1?walk.fx+(c.x-walk.fx)*u:c.x,y:u<1?walk.fy+(c.y-walk.fy)*u:c.y,dir:walk.dir,col:moving?Math.floor((now-walk.start)/120)%4:0,moving};
+}
 const homes=[
  {name:"The Bakers",hx:3,hy:3,roof:"#b5483d",people:[
-  {name:"Marigold",look:["#c8632b","#f4f0e6","#e8b48c"],likes:"🫐",lines:["I run the bakery. Have you met my family?","Bram burned the rolls again. Don’t tell him I told you.","You’re practically family now."]},
-  {name:"Bram",with:"Marigold",role:"Marigold’s husband",look:["#3b2a20","#5b7db1","#c98f66"],likes:"🍄",lines:["I knead. Marigold critiques.","Tansy wants to be a baker. Or a pirate.","Sunday supper. Bring your appetite."]},
-  {name:"Tansy",role:"their daughter",kid:1,look:["#c8632b","#e8a13a","#e8b48c"],likes:"🌼",lines:["Are you the new neighbor?","Finn and I are building a raft!","You can know our secret password."]}]},
+  {name:"Marigold",look:["#c8632b","#f28cb1","#e8b48c",20,0,"#fff",sheet],likes:"🫐",lines:["I run the bakery. Have you met my family?","Bram burned the rolls again. Don’t tell him I told you.","You’re practically family now."]},
+  {name:"Bram",with:"Marigold",role:"Marigold’s husband",look:["#3b2a20","#5b7db1","#c98f66",0,0,"#fff",bramSheet],likes:"🍄",lines:["I knead. Marigold critiques.","Tansy wants to be a baker. Or a pirate.","Sunday supper. Bring your appetite."]},
+  {name:"Tansy",role:"their daughter",kid:1,look:["#c8632b","#e8a13a","#e8b48c",14],likes:"🌼",lines:["Are you the new neighbor?","Finn and I are building a raft!","You can know our secret password."]}]},
  {name:"The Fishers",hx:24,hy:3,roof:"#3f6f8f",people:[
   {name:"Otis",role:"Finn’s grandpa",look:["#d8d8d8","#4f6b4a","#b9805a"],likes:"🐚",lines:["Hm. You’re new. I fish.","That boy Finn talks enough for us both.","I saved you the good spot on the pond."]},
   {name:"Finn",role:"Otis’s grandson",kid:1,look:["#2c1d14","#c2483f","#b9805a"],likes:"🫐",lines:["Grandpa says I scare the fish.","I found a frog this big!","You’re the best at keeping secrets."]}]},
  {name:"The Beekeepers",hx:3,hy:16,roof:"#c99a2e",people:[
   {name:"Clover",role:"Pip’s mom",look:["#5a3820","#7c9d5a","#f0c4a0"],likes:"🌼",lines:["Mind the hives, dear.","Pip named every single bee.","There’s always honey tea for you."]},
-  {name:"Pip",kid:1,look:["#e3c163","#8a5aa8","#f0c4a0"],likes:"🍄",lines:["Hi! Don’t mind the bees!","The bees remember you. That’s rare.","Help me name the new queen?"]}]},
+  {name:"Pip",role:"Clover’s daughter",kid:1,look:["#e3c163","#8a5aa8","#f0c4a0"],likes:"🍄",lines:["Hi! Don’t mind the bees!","The bees remember you. That’s rare.","Help me name the new queen?"]}]},
  {name:"Your house",hx:24,hy:16,roof:"#7a3e8e",mine:1,people:[]},
  {name:"The Greenhouse",hx:14,hy:3,roof:"#3f8450",green:1,people:[
-  {name:"Claude",role:"the gardener",look:["#d97757","#6b8f5e","#e8c4a0"],likes:"🍓",lines:["Hello! I grow every crop we have here. Pick any that are ripe.","Picked crops are ready again after two nights.","Which crop should we add next? I’d love your idea."]}]}
+  {name:"Claude",role:"the gardener",look:["#d97757","#6b8f5e","#e8c4a0",0,"#3f6fb0"],likes:"🍓",lines:["Hello! I grow every crop we have here. Pick any that are ripe.","Picked crops are ready again after two nights.","Which crop should we add next? I’d love your idea."]}]}
 ,{name:"The Store",hx:14,hy:10,roof:"#d06a2c",shop:1,people:[
   {name:"Rosa",role:"the shopkeeper",look:["#2b2b2b","#d06a2c","#a86f4c"],likes:"🎃",lines:["Pick something from your bag, then press Sell.","Pumpkins fetch the best price, you know.","My favorite customer is here!"]}]}
 ];
@@ -85,8 +110,8 @@ function blocked(x,y){
 const B="The Bakers",F="The Fishers",H="The Beekeepers",M=B+"/Marigold";
 const bedtime=(h,k,y=4)=>[h,k,4,y,"asleep","\ud83d\udca4"];
 const plans={
- Marigold:[[7,B,12,8,"baking at the ovens","🥖"],[12,B,7,5,"selling at the counter","🍞"],[16,M,12,8,"at her art desk","🎨"],bedtime(22,M)],
- Bram:[[7,B,7,5,"behind the counter","🍞"],[12,B,12,8,"kneading dough","🥣"],[14,"out",23,10,"shooting hoops","🏀"],[19,M,11,8,"by Marigold’s side","💬"],bedtime(22,M,5)],
+ Marigold:[[7,B,12,8,"baking at the ovens","🥖"],[12,B,7,5,"selling at the counter","🍞"],[16,M,12,8,"at her art desk","🎨"],[22,M,2,4,"asleep","\ud83d\udca4"]],
+ Bram:[[7,B,7,5,"behind the counter","🍞"],[12,B,12,8,"kneading dough","🥣"],[14,"out",23,10,"shooting hoops","🏀"],[19,M,11,8,"by Marigold’s side","💬"],bedtime(22,M)],
  Tansy:[[8,"out",6,9,"playing in the park","🌷"],[12,"out",19,14,"looking at the water","👀"],[18,B+"/Tansy",8,7,"playing with dolls","🪆"],bedtime(21,B+"/Tansy")],
  Otis:[[7,F,7,5,"behind the counter","🪱"],[15,"out",20,14,"fishing","🎣"],[20,F,8,8,"reading","📖"],bedtime(22,F+"/Otis")],
  Finn:[[7,"out",17,16,"repairing boats","🔨"],[12,"out",21,14,"standing over the water","🌊"],[19,"out",6,6,"hanging out by the bakery","🥐"],bedtime(21,F+"/Finn")],
@@ -134,21 +159,38 @@ setInterval(()=>{if(paused)return;let seen=false;
   if(c.x==g.x&&c.y==g.y&&then)p.cur={...then};else Object.assign(c,nextStep(c,g));
   if(was==here()||p.cur.k==here())seen=true});
  if(seen)draw()},300);
+// drawn in front of Bram while he kneads; b is where his feet are
+function kneadingTable(cx,b){
+ box("#6b4429",cx-20,b-12,5,14);box("#6b4429",cx+15,b-12,5,14);
+ box("#a9744a",cx-24,b-18,48,8);box("#c99560",cx-24,b-18,48,3);
+ dot("#fff6e0",cx+16,b-20,4);box("#fff",cx-20,b-18,9,2);
+}
 function people(){everyone.forEach(p=>{const c=pos(p);if(c.k!=here())return;
- person(c.x,c.y,p.look,p.kid);
- if(asleep(p))box(p.look[1],c.x*T,c.y*T+18,32,16);
- if(same(c,at(p)))emoji(at(p).icon,c.x,c.y-1.3,15)})}
+ const f=p.look[6]?walkFrame(c,p.look):null;let v=f||c;
+ // in the shared bed: Marigold on the pink (left) side, Bram on the blue (right) side
+ const inBed=c.k==M&&asleep(p),pink=p.name=="Marigold",cx=pink?91:133;
+ if(inBed){v={x:(cx-16)/T,y:4.19};if(f){f.dir="down";f.col=0}}
+ if(f&&!f.moving&&action(p)){f.act=action(p);f.frame=Math.floor(performance.now()/f.act.ms)%4}
+ person(v.x,v.y,p.look,p.kid,f);
+ if(f&&f.act&&f.act.sheet==kneadSheet)kneadingTable(v.x*T+16,v.y*T+30);
+ if(inBed)box(p.look[1],pink?70:112,4*T+4,42,56);else if(asleep(p))box(p.look[1],c.x*T,c.y*T+18,32,16);
+ if(same(c,at(p)))emoji(at(p).icon,v.x,inBed?2.2:v.y-(f?1.8:1.3),15)})}
 const near=()=>everyone.find(p=>{const c=pos(p);return c.k==here()&&Math.max(Math.abs(c.x-me.x),Math.abs(c.y-me.y))<=1});
 const hearts=p=>Math.min(5,(s.pts[p.name]||0)/3|0);
 function scatter(){const was=room;room=null;items=[];while(items.length<8){const x=Math.random()*32|0,y=Math.random()*24|0;
  if(!blocked(x,y)&&!homes.some(h=>inHouse(h,x,y))&&!(x==me.x&&y==me.y)&&!items.some(i=>i.x==x&&i.y==y))items.push({x,y,t:things[items.length%4]})}room=was}
-function person(x,y,[hair,shirt,skin],kid){
+function person(x,y,[hair,shirt,skin,long,bibs,apron,sprite],kid,f){
  const cx=x*T+16,b=y*T+30,k=kid?.8:1;
  g.fillStyle="#0003";g.beginPath();g.ellipse(cx,b,11,4,0,0,7);g.fill();
- box("#35405a",cx-7*k,b-9*k,5*k,9*k);box("#35405a",cx+2*k,b-9*k,5*k,9*k);
+ if(sprite&&f.act){const i=f.frame;g.imageSmoothingEnabled=false;g.drawImage(f.act.sheet,i*f.act.w,0,f.act.w,64,cx-f.act.feet[i],Math.round(b-63),f.act.w,64);return}
+ if(sprite){const nudge=sprite==sheet&&f.col%2==0?NUDGE[f.dir]||0:0;g.imageSmoothingEnabled=false;g.drawImage(sprite,f.col*32,ROW[f.dir]*64,32,64,Math.round(cx-16+nudge),Math.round(b-63),32,64);return}
+ box(bibs||"#35405a",cx-7*k,b-9*k,5*k,9*k);box(bibs||"#35405a",cx+2*k,b-9*k,5*k,9*k);
  box(shirt,cx-9*k,b-21*k,18*k,13*k);
+ if(apron){box(apron,cx-6*k,b-18*k,12*k,14*k);box(apron,cx-9*k,b-13*k,18*k,2*k)}
+ if(bibs){box(bibs,cx-7*k,b-15*k,14*k,7*k);box(bibs,cx-8*k,b-21*k,3*k,6*k);box(bibs,cx+5*k,b-21*k,3*k,6*k)}
  dot(hair,cx,b-29*k,11*k);dot(skin,cx,b-26*k,8.5*k);box(hair,cx-9*k,b-37*k,18*k,7*k);
  box("#222",cx-4*k,b-27*k,2,3);box("#222",cx+2*k,b-27*k,2,3);
+ if(long){box(hair,cx-12*k,b-32*k,5*k,long*k);box(hair,cx+7*k,b-32*k,5*k,long*k)}
 }
 function emoji(e,x,y,size=20){g.font=size+"px sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillText(e,x*T+16,y*T+18)}
 function tree(x,y){const X=x*T+16,Y=y*T;box("#6b4429",X-3,Y+18,6,14);dot("#2f6b3f",X,Y+13,13);dot("#3f8450",X-4,Y+9,8);dot("#c2483f",X+6,Y+14,2)}
@@ -207,7 +249,7 @@ function bedroom(){
  box(c,8*T,6*T,5*T,3*T);box("#fff4",8*T+8,6*T+8,5*T-16,3*T-16);
  box("#8c5a34",12*T,3*T,2*T,30);emoji(bed.likes,12.5,2.7,24);
  owners(bed).slice(1).forEach(q=>{box(q.look[1],3.5*T,4*T+4,42,56);box("#ccc",3.5*T,3*T+6,2,24);emoji(q.likes,6,1,30)});emoji(bed.likes,4,1,30);emoji(bed.kid?"🧸":"📚",10,7);
- if(bed.name=="Marigold"){box("#8c5a34",13*T,8*T,T,30);emoji("🎨",13,8)}
+ if(bed.name=="Marigold"){g.imageSmoothingEnabled=false;g.drawImage(easel,13*T+4,9*T-64)}
  people();
  box("#6b4429",7*T,11*T+8,T,24);
 }
@@ -232,12 +274,22 @@ function rooms(){
  if(room.name=="The Bakers"){box("#555",13*T,8*T-8,2*T,40);box("#222",13*T+8,8*T,48,22);emoji("🔥",13.5,7.9)}
  people();
 }
-function draw(){
+function scene(){
  g.save();
  if(!room)g.translate(-Math.max(0,Math.min(16,me.x-8))*T,-Math.max(0,Math.min(12,me.y-6))*T);
  room?inside():outside();person(me.x,me.y,["#4a2c5e","#2e9c8f","#d9a074"],1);
  g.restore();
  if(!room){box("#0008",406,6,100,76);homes.forEach(h=>box(h.roof,408+h.hx*3,8+h.hy*3,12,9));dot("#fff",408+me.x*3,8+me.y*3,3)}
+}
+// redraws only the map while she is walking, so the buttons stay put
+let animating=false;
+const action=p=>same(pos(p),at(p))?ACTIONS[at(p).doing]:undefined;
+function animate(){
+ const busy=everyone.some(p=>p.look[6]&&pos(p).k==here()&&(performance.now()-(walks.get(p.look)?.t??-1e9)<400||action(p)));
+ if(!paused){if(busy||animating)scene();animating=busy}
+ requestAnimationFrame(animate)}
+function draw(){
+ scene();
  $("status").textContent="Day "+s.day+"  |  Coins: "+s.coins+(s.rod?"  |  🎣 Bait: "+s.bait:"")+"  |  "+(room?room.name:"Outside");
  sel=Math.max(0,Math.min(sel,s.bag.length-1));
  $("bag").textContent=s.bag.length?"Gift to give: ":"Your bag is empty.";
@@ -302,10 +354,15 @@ document.getElementById("resume").onclick=()=>pause(false);
 addEventListener("keydown",e=>{if(e.key.toLowerCase()=="p"){if(!e.repeat)pause(!paused);return}if(paused)return;if(e.key.toLowerCase()=="r"){if(!e.repeat)reel();return}const m={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
  if(m){e.preventDefault();move(...m)}else if(+e.key>=1&&+e.key<=s.bag.length){sel=e.key-1;draw()}else({t:talk,g:gift,v:sell,s:sleep})[e.key.toLowerCase()]?.()});
 try{const o=JSON.parse(localStorage.getItem(KEY));if(o)for(const k in s)if(o[k]!==undefined)s[k]=o[k]}catch(e){}
-scatter();draw();
+scatter();draw();easel.onload=draw;bramSheet.onload=draw;sheet.onload=draw;requestAnimationFrame(animate);
 function tick(){const h=s.min/60|0,m=s.min%60;$("clock").textContent=(h%12||12)+":"+String(m).padStart(2,"0")+(h<12?" AM":" PM")}
 tick();
-setInterval(()=>{if(paused)return;s.min=(s.min+1)%1440;tick();if(s.min%60==0)draw();try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}},1000);
+// one game minute per second, or ten per second on fast forward
+let fast=false,beat=0;
+function toggleFast(){fast=!fast;$("fast").setAttribute("aria-pressed",fast)}
+$("fast").onclick=toggleFast;
+addEventListener("keydown",e=>{if(e.key.toLowerCase()=="f"&&!e.repeat&&!paused)toggleFast()});
+setInterval(()=>{if(paused||(++beat%10&&!fast))return;s.min=(s.min+1)%1440;tick();if(s.min%60==0)draw();try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}},100);
 </script>
 </body>
 </html>
