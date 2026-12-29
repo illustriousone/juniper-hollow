@@ -50,9 +50,25 @@ const FEET=[16, 15, 16, 16];
 const paintSheet=new Image();paintSheet.src="assets/characters/marigold-paint-sheet.png";
 // what she is doing -> which sheet, where her feet are in each frame, ms per frame
 const kneadSheet=new Image();kneadSheet.src="assets/characters/bram-knead-sheet.png";
-const ACTIONS={"kneading dough":{sheet:kneadSheet,w:32,feet:[16,20,18,20],ms:400},"baking at the ovens":{sheet:bakeSheet,w:48,feet:FEET,ms:500},"at her art desk":{sheet:paintSheet,w:48,feet:[16,16,16,16],ms:600}};
+const hoopsSheet=new Image();hoopsSheet.src="assets/characters/bram-hoops-sheet.png";
+// h is the frame height: the jump shot needs 88. Only characters with a sheet use these.
+const dollSheet=new Image();dollSheet.src="assets/characters/tansy-dolls-sheet.png";
+// order sets the frame sequence; without it the frames just go 0,1,2,3
+const fishSheet=new Image();fishSheet.src="assets/characters/skip-fish-sheet.png";
+// foot is the row his boots stand on; the line and bobber hang below it into the pond
+const hammerSheet=new Image();hammerSheet.src="assets/characters/finn-hammer-sheet.png";
+const beeSheet=new Image();beeSheet.src="assets/characters/clover-bees-sheet.png";
+// feet differ per frame so her boots stay put while she bends
+const guardSheet=new Image();guardSheet.src="assets/characters/clover-guard-sheet.png";
+const ACTIONS={"guarding Bram":{sheet:guardSheet,w:48,feet:[23,23,23,23],ms:300},"keeping bees":{sheet:beeSheet,w:48,feet:[15,19,20,15],ms:600},"repairing boats":{sheet:hammerSheet,w:48,feet:[13,13,13,13],ms:250},"fishing":{sheet:fishSheet,w:32,h:80,foot:[69,69,69,71],feet:[16,16,16,16],ms:500},"playing with dolls":{sheet:dollSheet,w:48,feet:[24,24,24,24],ms:400,order:[0,1,2,3,2,1]},"shooting hoops":{who:"Bram",sheet:hoopsSheet,w:48,h:88,feet:[16,15,15,14],ms:300},"kneading dough":{sheet:kneadSheet,w:32,feet:[16,20,18,20],ms:400},"baking at the ovens":{sheet:bakeSheet,w:48,feet:FEET,ms:500},"at her art desk":{sheet:paintSheet,w:48,feet:[16,16,16,16],ms:600}};
 const easel=new Image();easel.src="assets/objects/marigold-easel.png";
 const bramSheet=new Image();bramSheet.src="assets/characters/bram-walk-sheet.png";
+const tansySheet=new Image();tansySheet.src="assets/characters/tansy-walk-sheet.png";
+const skipSheet=new Image();skipSheet.src="assets/characters/skip-walk-sheet.png";
+const finnSheet=new Image();finnSheet.src="assets/characters/finn-walk-sheet.png";
+const cloverSheet=new Image();cloverSheet.src="assets/characters/clover-walk-sheet.png";
+const pipSheet=new Image();pipSheet.src="assets/characters/pip-walk-sheet.png";
+const rosaSheet=new Image();rosaSheet.src="assets/characters/rosa-walk-sheet.png";
 const ROW={down:0,up:1,left:2,right:3},NUDGE={left:5,right:-5};
 const walks=new Map(); // one walking state for each character with a sheet
 function walkFrame(c,look){
@@ -70,18 +86,18 @@ const homes=[
  {name:"The Bakers",hx:3,hy:3,roof:"#b5483d",people:[
   {name:"Marigold",look:["#c8632b","#f28cb1","#e8b48c",20,0,"#fff",sheet],likes:"🫐",lines:["I run the bakery. Have you met my family?","Bram burned the rolls again. Don’t tell him I told you.","You’re practically family now."]},
   {name:"Bram",with:"Marigold",role:"Marigold’s husband",look:["#3b2a20","#5b7db1","#c98f66",0,0,"#fff",bramSheet],likes:"🍄",lines:["I knead. Marigold critiques.","Tansy wants to be a baker. Or a pirate.","Sunday supper. Bring your appetite."]},
-  {name:"Tansy",role:"their daughter",kid:1,look:["#c8632b","#e8a13a","#e8b48c",14],likes:"🌼",lines:["Are you the new neighbor?","Finn and I are building a raft!","You can know our secret password."]}]},
+  {name:"Tansy",role:"their daughter",kid:1,look:["#c8632b","#e8a13a","#e8b48c",14,0,0,tansySheet],likes:"🌼",lines:["Are you the new neighbor?","Finn and I are building a raft!","You can know our secret password."]}]},
  {name:"The Fishers",hx:24,hy:3,roof:"#3f6f8f",people:[
-  {name:"Otis",role:"Finn’s grandpa",look:["#d8d8d8","#4f6b4a","#b9805a"],likes:"🐚",lines:["Hm. You’re new. I fish.","That boy Finn talks enough for us both.","I saved you the good spot on the pond."]},
-  {name:"Finn",role:"Otis’s grandson",kid:1,look:["#2c1d14","#c2483f","#b9805a"],likes:"🫐",lines:["Grandpa says I scare the fish.","I found a frog this big!","You’re the best at keeping secrets."]}]},
+  {name:"Skip",role:"Finn’s grandpa",look:["#d8d8d8","#4f6b4a","#b9805a",0,0,0,skipSheet],likes:"🐚",lines:["Hm. You’re new. I fish.","That boy Finn talks enough for us both.","I saved you the good spot on the pond."]},
+  {name:"Finn",role:"Skip’s grandson",kid:1,look:["#2c1d14","#c2483f","#b9805a",0,0,0,finnSheet],likes:"🫐",lines:["Grandpa says I scare the fish.","I found a frog this big!","You’re the best at keeping secrets."]}]},
  {name:"The Beekeepers",hx:3,hy:16,roof:"#c99a2e",people:[
-  {name:"Clover",role:"Pip’s mom",look:["#5a3820","#7c9d5a","#f0c4a0"],likes:"🌼",lines:["Mind the hives, dear.","Pip named every single bee.","There’s always honey tea for you."]},
-  {name:"Pip",role:"Clover’s daughter",kid:1,look:["#e3c163","#8a5aa8","#f0c4a0"],likes:"🍄",lines:["Hi! Don’t mind the bees!","The bees remember you. That’s rare.","Help me name the new queen?"]}]},
+  {name:"Clover",role:"Pip’s mom",look:["#5a3820","#7c9d5a","#f0c4a0",0,0,0,cloverSheet],likes:"🌼",lines:["Mind the hives, dear.","Pip named every single bee.","There’s always honey tea for you."]},
+  {name:"Pip",role:"Clover’s daughter",kid:1,look:["#e3c163","#8a5aa8","#f0c4a0",0,0,0,pipSheet],likes:"🍄",lines:["Hi! Don’t mind the bees!","The bees remember you. That’s rare.","Help me name the new queen?"]}]},
  {name:"Your house",hx:24,hy:16,roof:"#7a3e8e",mine:1,people:[]},
  {name:"The Greenhouse",hx:14,hy:3,roof:"#3f8450",green:1,people:[
   {name:"Claude",role:"the gardener",look:["#d97757","#6b8f5e","#e8c4a0",0,"#3f6fb0"],likes:"🍓",lines:["Hello! I grow every crop we have here. Pick any that are ripe.","Picked crops are ready again after two nights.","Which crop should we add next? I’d love your idea."]}]}
 ,{name:"The Store",hx:14,hy:10,roof:"#d06a2c",shop:1,people:[
-  {name:"Rosa",role:"the shopkeeper",look:["#2b2b2b","#d06a2c","#a86f4c"],likes:"🎃",lines:["Pick something from your bag, then press Sell.","Pumpkins fetch the best price, you know.","My favorite customer is here!"]}]}
+  {name:"Rosa",role:"the shopkeeper",look:["#2b2b2b","#d06a2c","#a86f4c",0,0,0,rosaSheet],likes:"🎃",lines:["Pick something from your bag, then press Sell.","Pumpkins fetch the best price, you know.","My favorite customer is here!"]}]}
 ];
 const prices={"🥕":8,"🍅":10,"🌽":12,"🍓":15,"🎃":25,"🥔":8,"🍆":14,"🫐":12,"🌼":4,"🐚":6,"🍄":7};
 const crops=["🥕","🍅","🌽","🍓","🎃","🥔","🍆","🫐"];
@@ -113,12 +129,12 @@ const plans={
  Marigold:[[7,B,12,8,"baking at the ovens","🥖"],[12,B,7,5,"selling at the counter","🍞"],[16,M,12,8,"at her art desk","🎨"],[22,M,2,4,"asleep","\ud83d\udca4"]],
  Bram:[[7,B,7,5,"behind the counter","🍞"],[12,B,12,8,"kneading dough","🥣"],[14,"out",23,10,"shooting hoops","🏀"],[19,M,11,8,"by Marigold’s side","💬"],bedtime(22,M)],
  Tansy:[[8,"out",6,9,"playing in the park","🌷"],[12,"out",19,14,"looking at the water","👀"],[18,B+"/Tansy",8,7,"playing with dolls","🪆"],bedtime(21,B+"/Tansy")],
- Otis:[[7,F,7,5,"behind the counter","🪱"],[15,"out",20,14,"fishing","🎣"],[20,F,8,8,"reading","📖"],bedtime(22,F+"/Otis")],
- Finn:[[7,"out",17,16,"repairing boats","🔨"],[12,"out",21,14,"standing over the water","🌊"],[19,"out",6,6,"hanging out by the bakery","🥐"],bedtime(21,F+"/Finn")],
- Clover:[[7,"out",8,18,"keeping bees","🐝"],[14,"out",25,9,"shooting hoops","🏀"],[19,H+"/Pip",8,7,"visiting Pip’s room","💬"],bedtime(22,H+"/Clover")],
+ Skip:[[7,F,7,5,"behind the counter","🪱"],[15,"out",20,14,"fishing","🎣"],[20,F,8,8,"reading","📖"],bedtime(22,F+"/Skip")],
+ Finn:[[7,"out",14,16,"repairing boats","🔨"],[12,"out",21,14,"standing over the water","🌊"],[19,"out",6,6,"hanging out by the bakery","🥐"],bedtime(21,F+"/Finn")],
+ Clover:[[7,"out",8,18,"keeping bees","🐝"],[14,"out",24,10,"guarding Bram","🏀"],[19,H+"/Pip",8,7,"visiting Pip’s room","💬"],bedtime(22,H+"/Clover")],
  Pip:[[8,"out",7,10,"playing in the park","🌷"],[14,"out",22,12,"watching basketball","👀"],[19,H+"/Pip",7,8,"in the bedroom","🧸"],bedtime(21,H+"/Pip")],
  Rosa:[[7,"The Store",4,5,"behind the counter","🪙"],bedtime(22,"The Store/Rosa")],
- Claude:[[7,"The Greenhouse",7,5,"watering plants","💧"],[14,"out",24,10,"playing basketball","🏀"],[19,"out",17,13,"standing by the store","👋"],bedtime(22,"The Greenhouse/Claude")]
+ Claude:[[7,"The Greenhouse",7,5,"watering plants","💧"],[14,"out",25,11,"playing basketball","🏀"],[19,"out",17,13,"standing by the store","👋"],bedtime(22,"The Greenhouse/Claude")]
 };
 const at=p=>{const e=plans[p.name].filter(e=>e[0]*60<=s.min).pop()||plans[p.name].at(-1);return {k:e[1],x:e[2],y:e[3],doing:e[4],icon:e[5]}};
 const pos=p=>p.cur||(p.cur=at(p));
@@ -170,11 +186,12 @@ function people(){everyone.forEach(p=>{const c=pos(p);if(c.k!=here())return;
  // in the shared bed: Marigold on the pink (left) side, Bram on the blue (right) side
  const inBed=c.k==M&&asleep(p),pink=p.name=="Marigold",cx=pink?91:133;
  if(inBed){v={x:(cx-16)/T,y:4.19};if(f){f.dir="down";f.col=0}}
- if(f&&!f.moving&&action(p)){f.act=action(p);f.frame=Math.floor(performance.now()/f.act.ms)%4}
+ if(f&&!f.moving&&action(p)){f.act=action(p);const o=f.act.order||[0,1,2,3];f.frame=o[Math.floor(performance.now()/f.act.ms)%o.length]}
+ if(f&&asleep(p)){f.dir="down";f.col=0}
  person(v.x,v.y,p.look,p.kid,f);
  if(f&&f.act&&f.act.sheet==kneadSheet)kneadingTable(v.x*T+16,v.y*T+30);
  if(inBed)box(p.look[1],pink?70:112,4*T+4,42,56);else if(asleep(p))box(p.look[1],c.x*T,c.y*T+18,32,16);
- if(same(c,at(p)))emoji(at(p).icon,v.x,inBed?2.2:v.y-(f?1.8:1.3),15)})}
+ if(same(c,at(p))&&!(f&&f.act&&(f.act.sheet==hoopsSheet||f.act.sheet==hammerSheet||f.act.sheet==guardSheet)))emoji(at(p).icon,v.x,inBed?2.2:v.y-(f?1.8:1.3),15)})}
 const near=()=>everyone.find(p=>{const c=pos(p);return c.k==here()&&Math.max(Math.abs(c.x-me.x),Math.abs(c.y-me.y))<=1});
 const hearts=p=>Math.min(5,(s.pts[p.name]||0)/3|0);
 function scatter(){const was=room;room=null;items=[];while(items.length<8){const x=Math.random()*32|0,y=Math.random()*24|0;
@@ -182,7 +199,7 @@ function scatter(){const was=room;room=null;items=[];while(items.length<8){const
 function person(x,y,[hair,shirt,skin,long,bibs,apron,sprite],kid,f){
  const cx=x*T+16,b=y*T+30,k=kid?.8:1;
  g.fillStyle="#0003";g.beginPath();g.ellipse(cx,b,11,4,0,0,7);g.fill();
- if(sprite&&f.act){const i=f.frame;g.imageSmoothingEnabled=false;g.drawImage(f.act.sheet,i*f.act.w,0,f.act.w,64,cx-f.act.feet[i],Math.round(b-63),f.act.w,64);return}
+ if(sprite&&f.act){const i=f.frame;g.imageSmoothingEnabled=false;const h=f.act.h||64;g.drawImage(f.act.sheet,i*f.act.w,0,f.act.w,h,cx-f.act.feet[i],Math.round(f.act.foot?b-f.act.foot[i]:b+1-h),f.act.w,h);return}
  if(sprite){const nudge=sprite==sheet&&f.col%2==0?NUDGE[f.dir]||0:0;g.imageSmoothingEnabled=false;g.drawImage(sprite,f.col*32,ROW[f.dir]*64,32,64,Math.round(cx-16+nudge),Math.round(b-63),32,64);return}
  box(bibs||"#35405a",cx-7*k,b-9*k,5*k,9*k);box(bibs||"#35405a",cx+2*k,b-9*k,5*k,9*k);
  box(shirt,cx-9*k,b-21*k,18*k,13*k);
@@ -194,6 +211,22 @@ function person(x,y,[hair,shirt,skin,long,bibs,apron,sprite],kid,f){
 }
 function emoji(e,x,y,size=20){g.font=size+"px sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillText(e,x*T+16,y*T+18)}
 function tree(x,y){const X=x*T+16,Y=y*T;box("#6b4429",X-3,Y+18,6,14);dot("#2f6b3f",X,Y+13,13);dot("#3f8450",X-4,Y+9,8);dot("#c2483f",X+6,Y+14,2)}
+const boat=new Image();boat.src="assets/objects/finn-boat.png";
+// frame 2 of the hammering is the hit: the boat rattles for as long as it shows
+function drawBoat(){
+ const p=everyone.find(p=>p.name=="Finn"),t=performance.now();
+ const hit=action(p)?.sheet==hammerSheet&&Math.floor(t/250)%4==2;
+ g.imageSmoothingEnabled=false;g.drawImage(boat,479+(hit?(Math.floor(t/50)%2?2:-2):0),496);
+}
+// beehives: eight 48x64 frames of bees circling; the two hives are out of step
+const hiveSheet=new Image();hiveSheet.src="assets/objects/beehive-sheet.png";
+function drawHives(){
+ const n=Math.floor(performance.now()/150);
+ g.imageSmoothingEnabled=false;
+ [9,10].forEach((x,i)=>g.drawImage(hiveSheet,(n+i*3)%8*48,0,48,64,x*32-8,18*32-33,48,64));
+}
+// keeps the bees flying while nothing else is moving
+setInterval(()=>{if(!paused&&!room&&!animating)scene()},150);
 function outside(){
  for(let y=0;y<24;y++)for(let x=0;x<32;x++){box((x+y)%2?"#86bd6c":"#8dc373",x*T,y*T,T,T);
   if((x*7+y*11)%5==0){box("#6fa556",x*T+8,y*T+18,2,6);box("#6fa556",x*T+12,y*T+20,2,4)}
@@ -219,7 +252,7 @@ function outside(){
  // basketball court
  box("#d98a4b",21*T,8*T,7*T,4*T);g.strokeStyle="#fff";g.lineWidth=3;g.strokeRect(21*T+4,8*T+4,7*T-8,4*T-8);
  g.beginPath();g.arc(24.5*T,10*T,30,0,7);g.stroke();box("#555",27*T+8,8*T+20,5,50);emoji("🏀",27,8.3,22);
- emoji("🛶",16,16,30);emoji("📦",9,17,26);emoji("📦",10,17,26);
+ drawBoat();drawHives();
  items.forEach(i=>emoji(i.t,i.x,i.y));people();
 }
 const ripe=i=>s.planted[i]===undefined||s.day-s.planted[i]>=2;
@@ -283,7 +316,7 @@ function scene(){
 }
 // redraws only the map while she is walking, so the buttons stay put
 let animating=false;
-const action=p=>same(pos(p),at(p))?ACTIONS[at(p).doing]:undefined;
+const action=p=>{const a=same(pos(p),at(p))?ACTIONS[at(p).doing]:undefined;return a&&(!a.who||a.who==p.name)?a:undefined};
 function animate(){
  const busy=everyone.some(p=>p.look[6]&&pos(p).k==here()&&(performance.now()-(walks.get(p.look)?.t??-1e9)<400||action(p)));
  if(!paused){if(busy||animating)scene();animating=busy}
@@ -354,7 +387,9 @@ document.getElementById("resume").onclick=()=>pause(false);
 addEventListener("keydown",e=>{if(e.key.toLowerCase()=="p"){if(!e.repeat)pause(!paused);return}if(paused)return;if(e.key.toLowerCase()=="r"){if(!e.repeat)reel();return}const m={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
  if(m){e.preventDefault();move(...m)}else if(+e.key>=1&&+e.key<=s.bag.length){sel=e.key-1;draw()}else({t:talk,g:gift,v:sell,s:sleep})[e.key.toLowerCase()]?.()});
 try{const o=JSON.parse(localStorage.getItem(KEY));if(o)for(const k in s)if(o[k]!==undefined)s[k]=o[k]}catch(e){}
-scatter();draw();easel.onload=draw;bramSheet.onload=draw;sheet.onload=draw;requestAnimationFrame(animate);
+// Skip used to have another name: carry his hearts over from older saves
+for(const m of [s.pts,s.talked,s.gifted]){const old="Ot"+"is";if(old in m){m.Skip=m[old];delete m[old]}}
+scatter();draw();easel.onload=draw;boat.onload=draw;rosaSheet.onload=draw;pipSheet.onload=draw;cloverSheet.onload=draw;finnSheet.onload=draw;skipSheet.onload=draw;tansySheet.onload=draw;bramSheet.onload=draw;sheet.onload=draw;requestAnimationFrame(animate);
 function tick(){const h=s.min/60|0,m=s.min%60;$("clock").textContent=(h%12||12)+":"+String(m).padStart(2,"0")+(h<12?" AM":" PM")}
 tick();
 // one game minute per second, or ten per second on fast forward
